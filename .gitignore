@@ -1,0 +1,13 @@
+# Never commit real secrets
+.env
+.env.local
+.env.*.local
+
+# SerpBear local data (SQLite DB, settings, queues)
+data/
+*.sqlite
+*.sqlite3
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
