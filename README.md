@@ -7,10 +7,14 @@ Google search-position tracker and keyword-research app.
 
 | File | Purpose |
 |------|---------|
-| `docker-compose.yml` | Runs the official `towfiqi/serpbear:latest` image with a persistent data volume and healthcheck |
+| `docker-compose.yml` | **Local** setup — runs `towfiqi/serpbear:latest` on `localhost:3000` |
+| `docker-compose.prod.yml` | **Production** setup — SerpBear behind Caddy with automatic HTTPS |
+| `Caddyfile` | Caddy reverse-proxy + TLS config used by the prod compose |
 | `.env.example` | Template for all environment variables |
 | `.env` | Your actual config (git-ignored — **never commit real secrets**) |
 | `.gitignore` | Keeps `.env` and local data out of git |
+| `docs/reverse-proxy-nginx.md` | Nginx + Certbot alternative to Caddy |
+| `docs/google-search-console.md` | Step-by-step Google Search Console integration |
 
 ## Quick start
 
@@ -34,6 +38,30 @@ docker compose up -d
 python3 -c "import secrets; print('SECRET='+secrets.token_hex(32))"
 python3 -c "import secrets; print('APIKEY='+secrets.token_hex(24))"
 ```
+
+## Production deployment (HTTPS on a real domain)
+
+Uses `docker-compose.prod.yml` + `Caddyfile`. Caddy fetches & auto-renews Let's Encrypt certs.
+
+```bash
+# 1. Point a DNS A record (and AAAA if using IPv6) at this server's public IP,
+#    and open ports 80 and 443 in the firewall.
+
+# 2. In .env set:
+#      SERPBEAR_DOMAIN=serpbear.yourdomain.com
+#      ACME_EMAIL=you@example.com
+#      NEXT_PUBLIC_APP_URL=https://serpbear.yourdomain.com
+
+# 3. Launch (app stays internal; only Caddy is exposed on 80/443)
+docker compose -f docker-compose.prod.yml up -d
+```
+
+Prefer Nginx? See [`docs/reverse-proxy-nginx.md`](docs/reverse-proxy-nginx.md).
+
+## Google Search Console integration
+
+For real clicks/impressions/position data per keyword, connect GSC via a Google service account.
+Full walkthrough: [`docs/google-search-console.md`](docs/google-search-console.md).
 
 ## After first login — you MUST configure a scraper
 

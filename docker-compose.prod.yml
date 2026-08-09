@@ -1,0 +1,58 @@
+# Production setup: SerpBear behind Caddy with automatic HTTPS.
+# The app is NOT exposed to the host directly — only Caddy (ports 80/443) is public.
+#
+# Usage:
+#   1. Point your domain's A/AAAA record at this server's public IP.
+#   2. In .env set: SERPBEAR_DOMAIN, ACME_EMAIL, and NEXT_PUBLIC_APP_URL=https://<your-domain>
+#   3. docker compose -f docker-compose.prod.yml up -d
+
+services:
+  app:
+    image: towfiqi/serpbear:latest
+    container_name: serpbear
+    restart: unless-stopped
+    # Internal only — reachable by Caddy over the Docker network, not published to the host.
+    expose:
+      - "3000"
+    environment:
+      - USER_NAME=${USER_NAME:-admin}
+      - PASSWORD=${PASSWORD}
+      - SECRET=${SECRET}
+      - APIKEY=${APIKEY}
+      - SESSION_DURATION=${SESSION_DURATION:-24}
+      - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}
+      - SCREENSHOT_API=${SCREENSHOT_API:-}
+      # Google Search Console integration (see docs/google-search-console.md)
+      - SEARCH_CONSOLE_CLIENT_EMAIL=${SEARCH_CONSOLE_CLIENT_EMAIL:-}
+      - SEARCH_CONSOLE_PRIVATE_KEY=${SEARCH_CONSOLE_PRIVATE_KEY:-}
+    volumes:
+      - serpbear_appdata:/app/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: serpbear-caddy
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"   # HTTP/3
+    environment:
+      - SERPBEAR_DOMAIN=${SERPBEAR_DOMAIN}
+      - ACME_EMAIL=${ACME_EMAIL}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  serpbear_appdata:
+  caddy_data:
+  caddy_config:

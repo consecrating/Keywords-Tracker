@@ -1,0 +1,22 @@
+# Caddy automatically obtains & renews Let's Encrypt TLS certificates.
+# SERPBEAR_DOMAIN and ACME_EMAIL are injected from your .env file.
+
+{
+	email {$ACME_EMAIL}
+}
+
+{$SERPBEAR_DOMAIN} {
+	encode zstd gzip
+
+	# Proxy all traffic to the SerpBear container on the internal Docker network
+	reverse_proxy app:3000
+
+	# Basic security headers
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}
