@@ -1,0 +1,92 @@
+# Scheduled ranking snapshot.
+#
+# Pulls current positions from a reachable SerpBear instance and commits a dated
+# CSV + Markdown report to the repo, giving you a git-versioned ranking history
+# you can diff.
+#
+# Requires two repository secrets:
+#   SERPBEAR_URL       e.g. https://serpbear.yourdomain.com
+#   SERPBEAR_PASSWORD  the PASSWORD from your .env
+# Optionally:
+#   SERPBEAR_USERNAME  defaults to "admin"
+#
+# The runner must be able to reach SERPBEAR_URL, so this suits a publicly
+# deployed instance (see docker-compose.prod.yml). For a LAN-only instance, run
+# the same commands from a local cron job instead.
+
+name: Rank snapshot
+
+on:
+  schedule:
+    - cron: '0 6 * * *' # 06:00 UTC daily
+  workflow_dispatch:
+    inputs:
+      domain:
+        description: 'Limit to one domain (blank = all)'
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Write .env for the CLI
+        env:
+          SERPBEAR_URL: ${{ secrets.SERPBEAR_URL }}
+          SERPBEAR_USERNAME: ${{ secrets.SERPBEAR_USERNAME }}
+          SERPBEAR_PASSWORD: ${{ secrets.SERPBEAR_PASSWORD }}
+        run: |
+          if [ -z "$SERPBEAR_URL" ] || [ -z "$SERPBEAR_PASSWORD" ]; then
+            echo "::error::SERPBEAR_URL and SERPBEAR_PASSWORD secrets are required"
+            exit 1
+          fi
+          {
+            echo "SERPBEAR_URL=$SERPBEAR_URL"
+            echo "USER_NAME=${SERPBEAR_USERNAME:-admin}"
+            echo "PASSWORD=$SERPBEAR_PASSWORD"
+          } > .env
+          chmod 600 .env
+
+      - name: Verify connectivity
+        run: node scripts/serpbear.mjs status
+
+      - name: Collect snapshot
+        env:
+          DOMAIN_FILTER: ${{ github.event.inputs.domain }}
+        run: |
+          DATE=$(date -u +%Y-%m-%d)
+          mkdir -p snapshots
+          ARGS=""
+          [ -n "$DOMAIN_FILTER" ] && ARGS="--domain $DOMAIN_FILTER"
+          # shellcheck disable=SC2086
+          node scripts/serpbear.mjs report $ARGS --csv > "snapshots/$DATE.csv"
+          # shellcheck disable=SC2086
+          node scripts/serpbear.mjs export $ARGS --out "snapshots/$DATE.md"
+          # shellcheck disable=SC2086
+          node scripts/serpbear.mjs changes $ARGS --days 7 --csv > "snapshots/$DATE-changes.csv" || true
+          echo "--- summary ---"
+          wc -l snapshots/"$DATE".csv
+
+      - name: Remove credentials before committing
+        if: always()
+        run: rm -f .env
+
+      - name: Commit snapshot
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add snapshots/
+          if git diff --staged --quiet; then
+            echo "No ranking changes to commit."
+          else
+            git commit -m "Rank snapshot $(date -u +%Y-%m-%d)"
+            git push
+          fi

@@ -1,0 +1,83 @@
+# Fully self-hosted, no-API-key keyword rank tracking.
+#
+#   SerpBear  — UI, history, alerts (built locally from ./Dockerfile so the
+#               SearXNG scraper is available; upstream ships only paid providers)
+#   SearXNG   — open-source metasearch engine that fetches the Google results
+#
+# No SERP API subscription, no API keys, nothing but open-source containers.
+#
+# Usage:
+#   ./scripts/bootstrap.sh
+#   docker compose -f docker-compose.selfhosted.yml up -d --build
+#   ./scripts/serpbear.mjs configure --scraper searxng
+#   ./scripts/serpbear.mjs import keywords.csv --domain example.com
+#   ./scripts/serpbear.mjs report --domain example.com
+
+services:
+  searxng:
+    image: searxng/searxng:latest
+    container_name: keywords-searxng
+    restart: unless-stopped
+    # Internal only — never publish this. The limiter is disabled, so an
+    # exposed instance would be an open search proxy.
+    expose:
+      - "8080"
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    environment:
+      - SEARXNG_SECRET=${SEARXNG_SECRET:?run ./scripts/bootstrap.sh to generate SEARXNG_SECRET}
+      - SEARXNG_BASE_URL=http://searxng:8080/
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/healthz || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: keywords-tracker/serpbear-searxng:latest
+    container_name: serpbear
+    restart: unless-stopped
+    depends_on:
+      searxng:
+        condition: service_healthy
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      - USER_NAME=${USER_NAME:-admin}
+      - PASSWORD=${PASSWORD:?run ./scripts/bootstrap.sh to generate a PASSWORD}
+      - SECRET=${SECRET:?run ./scripts/bootstrap.sh to generate a SECRET}
+      - APIKEY=${APIKEY}
+      - SESSION_DURATION=${SESSION_DURATION:-24}
+      - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+      # Points the SearXNG scraper at the sibling container.
+      - SEARXNG_URL=${SEARXNG_URL:-http://searxng:8080}
+      - SCREENSHOT_API=${SCREENSHOT_API:-}
+      # Optional free Google Search Console integration (see docs/).
+      - SEARCH_CONSOLE_CLIENT_EMAIL=${SEARCH_CONSOLE_CLIENT_EMAIL:-}
+      - SEARCH_CONSOLE_PRIVATE_KEY=${SEARCH_CONSOLE_PRIVATE_KEY:-}
+    volumes:
+      - serpbear_appdata:/app/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  serpbear_appdata:

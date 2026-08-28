@@ -1,0 +1,49 @@
+# SearXNG configuration for Keywords-Tracker.
+#
+# Two settings here are load-bearing for rank tracking:
+#
+#   search.formats  must include `json`. SearXNG serves HTML only by default and
+#                   answers /search?format=json with 403 Forbidden otherwise —
+#                   which SerpBear would surface as an empty-response error.
+#
+#   server.limiter  must be false. The limiter throttles traffic that looks
+#                   bot-like, and SerpBear's requests do look bot-like (no
+#                   browser headers, many queries in a row). Leaving it on
+#                   makes rank checks fail intermittently. This is safe only
+#                   because the instance is private, reachable on the internal
+#                   Docker network and never exposed publicly.
+#
+# Everything not listed is inherited from SearXNG's shipped defaults.
+
+use_default_settings: true
+
+general:
+  instance_name: "Keywords-Tracker"
+  # Keep the public-facing extras off; this instance only serves SerpBear.
+  enable_metrics: false
+
+search:
+  formats:
+    - html
+    - json
+  safe_search: 0
+  # Do not send queries to an autocomplete provider.
+  autocomplete: ""
+  default_lang: ""
+
+server:
+  # Overridden by the SEARXNG_SECRET environment variable in compose.
+  secret_key: "change-me-via-SEARXNG_SECRET"
+  limiter: false
+  public_instance: false
+  image_proxy: false
+
+ui:
+  static_use_hash: true
+
+outgoing:
+  # Be gentle with upstream engines; rank checks are not latency-sensitive.
+  request_timeout: 10.0
+  max_request_timeout: 20.0
+  pool_connections: 25
+  pool_maxsize: 10
