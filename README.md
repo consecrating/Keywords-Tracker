@@ -217,9 +217,15 @@ average position) and a full position table. `--csv` and `--json` are available 
 
 ## Ask your AI assistant
 
-`scripts/mcp-server.mjs` is a dependency-free [MCP](https://modelcontextprotocol.io)
-server, so Kiro, Claude, Cursor, Gemini CLI and ChatGPT can query your rankings
-directly.
+Dependency-free [MCP](https://modelcontextprotocol.io) servers in two transports,
+sharing one set of tools:
+
+| Client | Transport | Run |
+|---|---|---|
+| Kiro, Claude, Cursor, Gemini CLI, ChatGPT **desktop**/Codex | stdio | `scripts/mcp-server.mjs` |
+| ChatGPT **web** (developer-mode connector) | HTTPS | `scripts/mcp-http.mjs` |
+
+**stdio** — for anything that can launch a local process:
 
 ```json
 {
@@ -232,16 +238,31 @@ directly.
 }
 ```
 
-Then ask things like *"which keywords dropped this week?"*, *"how does example.com
-compare to rival.com?"*, *"find keyword ideas around trail running and start
-tracking the best ten"*.
+**ChatGPT web** can't start a local process — it only connects to MCP servers
+reachable over HTTPS. Run the HTTP transport and tunnel it:
+
+```bash
+node scripts/mcp-http.mjs --port 8788 --read-only
+cloudflared tunnel --url http://localhost:8788   # or: ngrok http 8788
+```
+
+Then add the printed `https://…/mcp/<token>` URL as a custom connector. Full
+walkthrough, including security notes: **[`docs/chatgpt-connector.md`](docs/chatgpt-connector.md)**.
+
+Either way, ask things like *"which keywords dropped this week?"*, *"how does
+example.com compare to rival.com?"*, *"find keyword ideas around trail running
+and track the best ten"*.
 
 Nine tools: `list_domains`, `get_rankings`, `get_ranking_changes`,
 `get_keyword_history`, `compare_domains`, `discover_keywords`, `add_keywords`,
 `refresh_rankings`, `get_status`.
 
-Results are deliberately paginated and capped at 100 rows — a tool that dumped
-every keyword would flood the model's context window and make replies worse.
+Two deliberate design choices:
+- Results are paginated and capped at 100 rows. A tool that dumped every keyword
+  would flood the model's context window and make its answers worse.
+- `--read-only` serves only the 7 read tools and refuses `add_keywords` /
+  `refresh_rankings`. Use it whenever the server is internet-facing — the HTTP
+  transport also requires a token, which lives in the URL path.
 
 ---
 
@@ -292,10 +313,14 @@ verify, so it complements rather than replaces the above:
 | `searxng/settings.yml` | SearXNG config (JSON format on, limiter off) |
 | `scripts/bootstrap.sh` | Generates `.env` with secure secrets |
 | `scripts/serpbear.mjs` | The CLI (`--help` for everything) |
-| `scripts/mcp-server.mjs` | MCP server for AI assistants |
+| `scripts/mcp-server.mjs` | MCP over stdio (Kiro, Claude, Cursor, ChatGPT desktop) |
+| `scripts/mcp-http.mjs` | MCP over HTTPS (ChatGPT web connectors) |
+| `scripts/lib/mcp-tools.mjs` | Tool definitions shared by both transports |
 | `scripts/lib/api.mjs` | Shared SerpBear client |
 | `scripts/lib/discover.mjs` | Keyless keyword expansion |
-| `scripts/e2e-verify.sh` | Exercises every command against a live instance |
+| `scripts/e2e-verify.sh` | Exercises every CLI command against a live instance |
+| `scripts/verify-mcp.sh` | Verifies both MCP transports, auth and read-only mode |
+| `docs/chatgpt-connector.md` | Connecting ChatGPT, with security guidance |
 | `keywords.example.csv` | CSV template |
 | `.github/workflows/rank-snapshot.yml` | Daily snapshot committed to the repo |
 | `docker-compose.yml` | Plain upstream image — **needs a paid API key** |
