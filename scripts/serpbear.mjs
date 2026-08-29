@@ -353,20 +353,32 @@ async function cmdImport(positional, flags) {
   }
   if (!items.length) die('no valid keywords found');
 
-  const settings = await getSettings();
-  if (!settings.scraper_type || settings.scraper_type === 'none') {
-    warn('no SERP scraper is configured — keywords will be added but never ranked.');
-    warn('run: ./scripts/serpbear.mjs configure --scraper searxng');
-  }
-
   const domains = [...new Set(items.map((i) => i.domain))];
-  const existingSet = new Set(await listDomains());
 
+  // --dry-run must work with no backend, so you can validate a CSV before the
+  // tracker exists. We still try to reach it (for accurate dedup counts) but
+  // degrade gracefully when it's unreachable instead of erroring out.
+  const isDryRun = !!flags['dry-run'];
+  let backendReachable = true;
+  let existingSet = new Set();
   const seen = new Map();
-  for (const d of domains) {
-    if (!existingSet.has(d)) { seen.set(d, new Set()); continue; }
-    const kws = await getKeywords(d);
-    seen.set(d, new Set(kws.map((k) => `${k.keyword}|${k.device}|${k.country}`.toLowerCase())));
+
+  try {
+    const settings = await getSettings();
+    if (!settings.scraper_type || settings.scraper_type === 'none') {
+      warn('no SERP scraper is configured — keywords will be added but never ranked.');
+      warn('run: ./scripts/serpbear.mjs configure --scraper searxng');
+    }
+    existingSet = new Set(await listDomains());
+    for (const d of domains) {
+      if (!existingSet.has(d)) { seen.set(d, new Set()); continue; }
+      const kws = await getKeywords(d);
+      seen.set(d, new Set(kws.map((k) => `${k.keyword}|${k.device}|${k.country}`.toLowerCase())));
+    }
+  } catch (err) {
+    if (!isDryRun) throw err; // a real import needs the backend
+    backendReachable = false;
+    for (const d of domains) seen.set(d, new Set());
   }
 
   const fresh = [];
@@ -382,15 +394,18 @@ async function cmdImport(positional, flags) {
   log(`  file            ${file}`);
   log(`  domains         ${domains.join(', ')}`);
   log(`  parsed          ${items.length}`);
-  log(`  already tracked ${skipped}`);
+  log(`  already tracked ${backendReachable ? skipped : `${C.dim}unknown (backend offline)${C.off}`}`);
   log(`  to add          ${C.bold}${fresh.length}${C.off}`);
 
-  if (flags['dry-run']) {
-    log(`\n${C.dim}--dry-run: nothing was written.${C.off}`);
-    for (const k of fresh.slice(0, 10)) {
+  if (isDryRun) {
+    if (!backendReachable) {
+      log(`\n${C.yellow}note:${C.off} backend offline, so dedup against already-tracked keywords was skipped.`);
+    }
+    log(`${C.dim}--dry-run: nothing was written.${C.off}`);
+    for (const k of fresh.slice(0, 12)) {
       log(`  ${C.dim}+${C.off} ${k.keyword}  [${k.country}/${k.device}${k.city ? '/' + k.city : ''}]  ${k.domain}`);
     }
-    if (fresh.length > 10) log(`  ${C.dim}… and ${fresh.length - 10} more${C.off}`);
+    if (fresh.length > 12) log(`  ${C.dim}… and ${fresh.length - 12} more${C.off}`);
     return;
   }
   if (!fresh.length) { log('\nNothing to add.'); return; }
