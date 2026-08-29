@@ -1,5 +1,25 @@
 # Accessing your rank tracker from ChatGPT
 
+## Before you start: plan requirement
+
+Custom MCP connectors on ChatGPT web need **developer mode**, which is **not
+available on the Free tier**. OpenAI lists eligibility as *Pro, Plus, Business,
+Enterprise and Education accounts on the web*
+([developer mode docs](https://developers.openai.com/api/docs/guides/developer-mode)).
+
+Sources differ slightly on what each paid tier gets: OpenAI's help centre frames
+full MCP support and developer mode as **Business / Enterprise / Edu**
+([help article](https://help.openai.com/en/articles/12584461-developer-mode-and-full-mcp-connectors-in-chatgpt-beta)),
+while third-party write-ups report **Plus and Pro being limited to read-only
+connectors**. Either way this repo works, because `--read-only` is the
+recommended mode anyway — and it's also the mode with the least risk.
+
+**On Free, or blocked by an admin?** Skip to
+[Alternative: skip MCP entirely](#alternative-skip-mcp-entirely) — you can still
+get the same answers by uploading a report file, with no tunnel and no exposure.
+
+---
+
 There are two ways in, and which one you need depends on **which ChatGPT you use**.
 
 | You use | Transport | What to run | Effort |
