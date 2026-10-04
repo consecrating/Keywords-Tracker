@@ -8,6 +8,12 @@ data/
 *.sqlite
 *.sqlite3
 
+# Free tracking engine: local DB, real keyword lists, generated reports
+tracker/data/
+tracker/keywords.csv
+reports/
+suggestions/
+
 # OS / editor cruft
 .DS_Store
 Thumbs.db
